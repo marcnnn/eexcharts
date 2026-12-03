@@ -1318,11 +1318,15 @@ defmodule EexCharts.Renderer do
     if cfg.tooltip.enabled and n > 0 do
       cats = Indexed.new(categories)
 
+      range_rows? = cfg.chart.type == :range_bar and not cfg.plot_options.bar.is_dumbbell
+
       columns =
-        Enum.map(
-          series,
-          &{&1, Indexed.new(&1.data), EexCharts.Goals.indexed(&1), Stacking.indexed_pct(&1)}
-        )
+        Enum.map(series, fn s ->
+          range_rows = if range_rows?, do: Charts.RangeBar.tooltip_rows(cfg, s)
+
+          {s, Indexed.new(s.data), EexCharts.Goals.indexed(s), Stacking.indexed_pct(s),
+           range_rows}
+        end)
 
       tips =
         Enum.map(0..(n - 1), fn j ->
@@ -1330,12 +1334,12 @@ defmodule EexCharts.Renderer do
           title = format_tooltip_x(cfg, title)
 
           rows =
-            Enum.map(columns, fn {s, data, goals, pct} ->
+            Enum.map(columns, fn {s, data, goals, pct, range_rows} ->
               v = Indexed.at(data, j)
 
               cond do
-                cfg.chart.type == :range_bar and not cfg.plot_options.bar.is_dumbbell ->
-                  Charts.RangeBar.tooltip_rows(cfg, s, j)
+                range_rows? ->
+                  Map.get(range_rows, j, [])
 
                 v == nil ->
                   []

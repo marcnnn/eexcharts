@@ -65,6 +65,12 @@ defmodule EexCharts.RenderComplexityTest do
     end
   end
 
+  test "range bars with a row per point and tooltips" do
+    points = fn n -> Enum.map(1..n, &%{x: "row #{&1}", y: [rem(&1 * 37, 500), 600]}) end
+    r = ratio(fn n -> render(:range_bar, [%{name: "a", data: points.(n)}], []) end)
+    assert r < @max_ratio, "4x rows cost #{Float.round(r, 1)}x the work"
+  end
+
   test "numeric x-axis taking x from categories" do
     r =
       ratio(fn n ->
