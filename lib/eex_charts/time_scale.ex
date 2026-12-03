@@ -38,32 +38,39 @@ defmodule EexCharts.TimeScale do
   Converts a supported x value to unix milliseconds.
 
   Accepts `DateTime`, `NaiveDateTime`, `Date`, an ISO-8601 binary, or a number
-  (already unix milliseconds).
+  (already unix milliseconds). Anything else raises `EexCharts.DataError`:
+  placing it at some made-up time would misstate the data.
   """
-  def to_ms(%DateTime{} = dt), do: DateTime.to_unix(dt, :millisecond)
-  def to_ms(%NaiveDateTime{} = ndt), do: NaiveDateTime.diff(ndt, @epoch, :millisecond)
-  def to_ms(%Date{} = d), do: to_ms(NaiveDateTime.new!(d, ~T[00:00:00]))
-  def to_ms(n) when is_integer(n), do: clamp_ms(n)
-  def to_ms(n) when is_float(n), do: n |> max(@min_ms) |> min(@max_ms) |> round()
+  def to_ms(value) do
+    case parse_ms(value) do
+      {:ok, ms} ->
+        ms
 
-  def to_ms(str) when is_binary(str) do
-    cond do
-      match?({:ok, _, _}, DateTime.from_iso8601(str)) ->
-        {:ok, dt, _} = DateTime.from_iso8601(str)
-        to_ms(dt)
-
-      match?({:ok, _}, NaiveDateTime.from_iso8601(str)) ->
-        {:ok, ndt} = NaiveDateTime.from_iso8601(str)
-        to_ms(ndt)
-
-      match?({:ok, _}, Date.from_iso8601(str)) ->
-        {:ok, d} = Date.from_iso8601(str)
-        to_ms(d)
-
-      true ->
-        0
+      :error ->
+        raise EexCharts.DataError,
+              "#{inspect(value, limit: 5, printable_limit: 40)} is not a date or timestamp"
     end
   end
+
+  @doc "Like `to_ms/1`, but returns `{:ok, ms}` or `:error`."
+  def parse_ms(%DateTime{} = dt), do: {:ok, DateTime.to_unix(dt, :millisecond)}
+  def parse_ms(%NaiveDateTime{} = ndt), do: {:ok, NaiveDateTime.diff(ndt, @epoch, :millisecond)}
+  def parse_ms(%Date{} = d), do: parse_ms(NaiveDateTime.new!(d, ~T[00:00:00]))
+  def parse_ms(n) when is_integer(n), do: {:ok, clamp_ms(n)}
+  def parse_ms(n) when is_float(n), do: {:ok, n |> max(@min_ms) |> min(@max_ms) |> round()}
+
+  def parse_ms(str) when is_binary(str) do
+    with {:error, _} <- DateTime.from_iso8601(str),
+         {:error, _} <- NaiveDateTime.from_iso8601(str),
+         {:error, _} <- Date.from_iso8601(str) do
+      :error
+    else
+      {:ok, %DateTime{} = dt, _offset} -> parse_ms(dt)
+      {:ok, value} -> parse_ms(value)
+    end
+  end
+
+  def parse_ms(_other), do: :error
 
   @doc """
   Returns a list of `%{value: ms, label: binary, unit: atom}` ticks spanning

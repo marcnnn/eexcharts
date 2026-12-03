@@ -33,10 +33,19 @@ defmodule EexCharts.Renderer do
   Params (map): `:id` (required), `:type`, `:series`, `:categories`,
   `:labels`, `:width`, `:height`, `:options`, `:on_click`, `:push_hover`,
   `:on_legend_click`, `:hidden_series`, `:class`.
-  """
-  def render(%{options: %{trellis: %{}}} = params), do: EexCharts.Trellis.render(params)
 
+  Data that cannot be drawn correctly (see `EexCharts.DataError`) renders a
+  notice with the reason in place of the chart.
+  """
   def render(params) do
+    do_render(params)
+  rescue
+    e in EexCharts.DataError -> EexCharts.Notice.render(params, e.message)
+  end
+
+  defp do_render(%{options: %{trellis: %{}}} = params), do: EexCharts.Trellis.render(params)
+
+  defp do_render(params) do
     type = params[:type] || :line
     id = params[:id] || "eexcharts"
     params = if params[:static], do: staticize_params(params), else: params

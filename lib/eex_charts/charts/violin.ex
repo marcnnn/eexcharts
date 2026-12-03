@@ -56,7 +56,9 @@ defmodule EexCharts.Charts.Violin do
   """
   def prepare(cfg, series) do
     vo = cfg.plot_options.violin
-    curve_opts = [bandwidth: vo.bandwidth, cut: vo.cut, points: vo.points]
+    # The sample count only sets how smooth the outline is, so clamp it.
+    points = EexCharts.Limits.count(vo.points, EexCharts.Limits.density_points(), 64, 2)
+    curve_opts = [bandwidth: vo.bandwidth, cut: vo.cut, points: points]
 
     series =
       Enum.map(series, fn s ->

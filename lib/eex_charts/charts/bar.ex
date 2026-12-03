@@ -118,7 +118,7 @@ defmodule EexCharts.Charts.Bar do
 
   defp column_positions(cfg, series, l) do
     bar_cfg = cfg.plot_options.bar
-    n_series = length(series)
+    n_series = max(length(series), 1)
     slot = l.grid_w / l.n
     zero = Layout.zero_y(l)
 
@@ -187,7 +187,7 @@ defmodule EexCharts.Charts.Bar do
 
   defp horizontal_positions(cfg, series, l) do
     bar_cfg = cfg.plot_options.bar
-    n_series = length(series)
+    n_series = max(length(series), 1)
     slot = l.grid_h / l.n
     zero = Layout.zero_x(l)
 

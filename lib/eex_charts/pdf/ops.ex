@@ -503,7 +503,9 @@ defmodule EexCharts.PDF.Ops do
   # `opacity`, a shape's `fill-opacity`) compares equal and does not emit a
   # redundant ExtGState switch — or, worse, a second ExtGState object.
   defp opacity(nil), do: 1.0
-  defp opacity(value), do: num(value, 1) * 1.0
+  # Clamped to 0..1 before the float conversion, which raises for an integer
+  # past the float range.
+  defp opacity(value), do: value |> num(1) |> max(0) |> min(1) |> Kernel.*(1.0)
 
   defp stroke_width(e), do: num(e["stroke-width"], 1)
 

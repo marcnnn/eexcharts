@@ -700,7 +700,9 @@ defmodule EexCharts.Layout do
         axis.formatter.(v)
 
       is_integer(axis.decimals_in_float) and is_float(v) ->
-        :erlang.float_to_binary(v, decimals: axis.decimals_in_float)
+        :erlang.float_to_binary(v,
+          decimals: EexCharts.Limits.count(axis.decimals_in_float, EexCharts.Limits.decimals(), 0)
+        )
 
       true ->
         SVG.fmt_value(v)
@@ -738,6 +740,16 @@ defmodule EexCharts.Layout do
   @doc "Converts an x value to a number (unix ms for datetime axes)."
   def to_x(v, :datetime), do: TimeScale.to_ms(v)
   def to_x(v, _type) when is_number(v), do: v
+
+  # On a category axis the slot, not x, places the point, so an x that is not
+  # a date (a category name) is fine there.
+  def to_x(v, :category) do
+    case TimeScale.parse_ms(v) do
+      {:ok, ms} -> ms
+      :error -> 0
+    end
+  end
+
   def to_x(v, _type), do: TimeScale.to_ms(v)
 
   @doc """

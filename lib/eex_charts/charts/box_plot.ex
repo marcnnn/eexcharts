@@ -44,7 +44,7 @@ defmodule EexCharts.Charts.BoxPlot do
     colors = cfg.plot_options.box_plot.colors
     stroke_w = cfg.stroke.width
 
-    n_series = length(series)
+    n_series = max(length(series), 1)
     # ApexCharts reserves one bar's width at the left of the plot; Layout works
     # the resulting division out (see `Layout.grouped_slot/5`).
     slot = l.bar_slot || l.grid_w / l.n
