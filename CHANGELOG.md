@@ -8,6 +8,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A chart whose data cannot be drawn correctly renders a notice with the
+  reason in its place, at the chart's size, and logs a warning
+  (`EexCharts.DataError`, `EexCharts.Notice`): an x value that is not a date
+  on a datetime axis (it used to be drawn at 1970 or raise), a beeswarm too
+  crowded for the plot height (it used to overflow the plot), a waffle or
+  level meter with more cells than can be drawn.
 - `EexCharts.PDF`: charts drawn as PDF operators, for
   [PrawnEx](https://hex.pm/packages/prawn_ex). `ops/4` returns the drawing
   operations as plain tuples and needs no dependency; `to_pdf/4` writes a
@@ -104,6 +110,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Rendering no longer raises on `colors: []` (the default palette is used),
+  on bar, funnel, pyramid, candlestick and box plot charts without a visible
+  series, or on a PDF opacity past the float range.
+- Counts that only set a resolution are clamped (`EexCharts.Limits`), so an
+  absurd value cannot run a render out of memory: forced x-axis
+  `step_size` / `tick_amount`, violin `points`, gauge ticks and y-axis
+  `decimals_in_float`.
 - daisy theme: annotation label pills and point markers follow the daisyUI
   surface, so their text stays readable on dark daisyUI themes. Waterfall
   kind, connector and on-bar label colours follow the theme too.
@@ -215,6 +228,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Performance
 
+- Beeswarm layout checks free spots against merged bands with a binary
+  search instead of every neighbour: 800 points on one x went from over a
+  minute to a notice in milliseconds, and dense swarms that do fit lay out
+  much faster, with identical output.
 - Render time grows linearly with the number of points. Several loops read
   the data, categories, labels or palette by position with `Enum.at/2` inside
   a loop over positions, which made them quadratic: a 32,000-point smooth

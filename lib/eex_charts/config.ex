@@ -936,7 +936,12 @@ defmodule EexCharts.Config do
   def yaxis(cfg), do: hd(yaxes(cfg))
 
   @doc "Resolves the color list, falling back to the default palette."
-  def colors(cfg), do: cfg[:colors] || @palette
+  def colors(cfg) do
+    case cfg[:colors] do
+      [_ | _] = colors -> colors
+      _ -> @palette
+    end
+  end
 
   @doc """
   Resolves a per-series color option: ApexCharts accepts either one value or a
@@ -969,10 +974,5 @@ defmodule EexCharts.Config do
   final: the renderer does so after every rewrite of `colors` (theme, static
   `var()` resolution), so the tuple cannot go stale.
   """
-  def index_colors(cfg) do
-    case colors(cfg) do
-      colors when is_list(colors) -> Map.put(cfg, :indexed_colors, List.to_tuple(colors))
-      _other -> cfg
-    end
-  end
+  def index_colors(cfg), do: Map.put(cfg, :indexed_colors, List.to_tuple(colors(cfg)))
 end

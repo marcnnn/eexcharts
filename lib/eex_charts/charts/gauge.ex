@@ -238,7 +238,7 @@ defmodule EexCharts.Charts.Gauge do
 
   @doc false
   def tick_values(g) do
-    n = max(trunc(g.ticks.amount), 1)
+    n = EexCharts.Limits.count(g.ticks.amount, EexCharts.Limits.gauge_ticks(), 10, 1)
     step = (g.max - g.min) / n
     for i <- 0..n, do: clean(g.min + i * step)
   end
@@ -252,7 +252,13 @@ defmodule EexCharts.Charts.Gauge do
 
     marks =
       if t.show do
-        minor_n = max(trunc(t.minor.amount), 0)
+        # Minor marks fill the gaps between majors; cap the total.
+        minor_n =
+          EexCharts.Limits.count(
+            t.minor.amount,
+            div(EexCharts.Limits.gauge_ticks(), max(length(majors) - 1, 1)),
+            0
+          )
 
         minors =
           for [a, b] <- Enum.chunk_every(majors, 2, 1, :discard),

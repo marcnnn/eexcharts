@@ -30,7 +30,7 @@ defmodule EexCharts.Charts.Candlestick do
     use_fill = candle.wick.use_fill_color
     stroke_w = cfg.stroke.width
 
-    n_series = length(series)
+    n_series = max(length(series), 1)
     slot = l.grid_w / l.n
     bar_w = slot / max(n_series, 1) * pct(cfg.plot_options.bar.column_width) / 100
 

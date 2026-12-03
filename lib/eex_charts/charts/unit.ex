@@ -30,6 +30,11 @@ defmodule EexCharts.Charts.Unit do
     * `max_units`: ceiling on the marks drawn (default `2000`). When the
       counts exceed it, `per_unit` is raised to the next 1/2/5 x 10^k step
       that fits, and the tooltip reports the scale actually used.
+
+  A waffle of more than `EexCharts.Limits.waffle_cells/0` cells, a beeswarm
+  of more than `EexCharts.Limits.swarm_points/0` points, or one too crowded
+  to fit the plot height even at 1 px marks renders a notice instead (see
+  `EexCharts.DataError`).
     * `shape`: `:square`, `:rounded_square` or `:circle`; `nil` (default)
       means `:square`, or `:circle` for the beeswarm. Marks are plain SVG
       primitives.
@@ -198,10 +203,20 @@ defmodule EexCharts.Charts.Unit do
     {Enum.map(values, &round(&1 / per_unit)), per_unit}
   end
 
+  # Every cell is a fixed share of the whole, so a grid cannot be shrunk to
+  # fit without changing what it says: report one that is too large.
   defp waffle_cells(opts) do
     rows = positive(opts.rows, 10)
     cols = positive(opts.columns, 10)
-    round(rows) * round(cols)
+    cells = round(rows) * round(cols)
+    max = EexCharts.Limits.waffle_cells()
+
+    if cells > max do
+      raise EexCharts.DataError,
+            "waffle: #{round(rows)} x #{round(cols)} cells, at most #{max} can be drawn"
+    end
+
+    cells
   end
 
   # Raises `per_unit` along the 1/2/5 ladder until the mark count fits.
@@ -432,6 +447,12 @@ defmodule EexCharts.Charts.Unit do
     {l, legend} = frame(cfg, Enum.map(series, & &1.name), axis_font + 14 + title_extra)
 
     xs = Enum.flat_map(visible, fn s -> Enum.map(s.points, & &1.x) end)
+    max = EexCharts.Limits.swarm_points()
+
+    if length(xs) > max do
+      raise EexCharts.DataError, "beeswarm: #{length(xs)} points, at most #{max} can be placed"
+    end
+
     scale = swarm_scale(cfg, xs, l.grid_w)
     x_for = x_mapper(scale, l)
 
@@ -445,7 +466,15 @@ defmodule EexCharts.Charts.Unit do
 
     gap = gap(opts)
     base = if is_number(opts.size) and opts.size > 0, do: opts.size, else: 10
-    {offsets, size, gap} = fit_swarm(Enum.map(points, & &1.px), base, gap, l.grid_h / 2, 0)
+    pxs = Enum.map(points, & &1.px)
+    half_h = l.grid_h / 2
+
+    # Marks never overlap, so a column too crowded for the plot height cannot
+    # be drawn honestly. The cheap bound rejects most such swarms before the
+    # layout runs; `fit_swarm/5` reports the rest.
+    if swarm_too_dense?(pxs, half_h), do: raise(EexCharts.DataError, swarm_overflow_message())
+
+    {offsets, size, gap} = fit_swarm(pxs, base, gap, half_h, 0)
     mid = l.grid_y + l.grid_h / 2
 
     marks =
@@ -490,16 +519,48 @@ defmodule EexCharts.Charts.Unit do
 
   # Shrinks marks and gap together until the swarm fits in the plot's half
   # height. Marks never overlap; a swarm that cannot fit even at 1 px marks
-  # (thousands of points on one x) overflows the plot rather than overlap.
+  # (thousands of points on one x) is reported instead of overflowing.
   defp fit_swarm(pxs, size, gap, half_h, tries) do
     offsets = swarm(pxs, size + gap)
     extent = offsets |> Enum.map(&abs/1) |> Enum.max(fn -> 0 end)
 
-    if extent + size / 2 > half_h and tries < 40 and size > 1 do
-      fit_swarm(pxs, max(size * 0.85, 1), gap * 0.85, half_h, tries + 1)
-    else
-      {offsets, size, gap}
+    cond do
+      extent + size / 2 <= half_h ->
+        {offsets, size, gap}
+
+      tries < 40 and size > 1 ->
+        fit_swarm(pxs, max(size * 0.85, 1), gap * 0.85, half_h, tries + 1)
+
+      true ->
+        raise EexCharts.DataError, swarm_overflow_message()
     end
+  end
+
+  defp swarm_overflow_message,
+    do: "beeswarm: too many points share an x value to fit the plot height"
+
+  # Lower bound on the swarm's extent at the smallest mark (1 px apart): k
+  # marks whose x lie within half a pixel of each other must sit at least
+  # sqrt(3)/2 px apart vertically, so they span (k - 1) * 0.866 px and reach
+  # at least half of that from the axis.
+  defp swarm_too_dense?(pxs, half_h) do
+    sorted = pxs |> Enum.sort() |> List.to_tuple()
+    max_k = densest_window(sorted, 0.5)
+    (max_k - 1) * :math.sqrt(3) / 4 > half_h
+  end
+
+  defp densest_window(sorted, w) do
+    n = tuple_size(sorted)
+
+    Enum.reduce(0..(n - 1)//1, {0, 0}, fn i, {lo, best} ->
+      lo = advance(sorted, lo, elem(sorted, i) - w)
+      {lo, max(best, i - lo + 1)}
+    end)
+    |> elem(1)
+  end
+
+  defp advance(sorted, lo, min_x) do
+    if elem(sorted, lo) < min_x, do: advance(sorted, lo + 1, min_x), else: lo
   end
 
   @doc """
@@ -523,6 +584,20 @@ defmodule EexCharts.Charts.Unit do
 
   defp swarm_offset(x, near, d) do
     d2 = d * d
+    tol = d2 - 1.0e-6
+
+    # Each placed neighbour blocks an open band of offsets around its own.
+    # A spot is free unless it lies strictly inside one of the bands, the
+    # same test as `dx² + dy² >= d² - 1e-6`. Bands are merged once, so each
+    # candidate costs a binary search instead of a walk over every neighbour.
+    blocked =
+      near
+      |> Enum.flat_map(fn {px, py} ->
+        dx2 = (x - px) * (x - px)
+        if dx2 < tol, do: [{py, :math.sqrt(tol - dx2)}], else: []
+      end)
+      |> Enum.map(fn {py, h} -> {py - h, py + h} end)
+      |> merge_bands()
 
     candidates =
       Enum.flat_map(near, fn {px, py} ->
@@ -530,11 +605,38 @@ defmodule EexCharts.Charts.Unit do
         [py + h, py - h]
       end)
 
+    # The closest free spot to the axis wins (up before down on a tie).
     [0.0 | candidates]
-    |> Enum.filter(fn y ->
-      Enum.all?(near, fn {px, py} -> (x - px) * (x - px) + (y - py) * (y - py) >= d2 - 1.0e-6 end)
+    |> Enum.sort_by(fn y -> {abs(y), y < 0} end)
+    |> Enum.find(fn y -> not inside_band?(blocked, y) end)
+  end
+
+  # Open bands sorted by start, overlapping ones merged; bands that only
+  # touch stay apart, since their shared end point is free.
+  defp merge_bands(bands) do
+    bands
+    |> Enum.sort()
+    |> Enum.reduce([], fn
+      {lo, hi}, [{plo, phi} | rest] when lo < phi -> [{plo, max(phi, hi)} | rest]
+      band, acc -> [band | acc]
     end)
-    |> Enum.min_by(fn y -> {abs(y), y < 0} end)
+    |> Enum.reverse()
+    |> List.to_tuple()
+  end
+
+  defp inside_band?(bands, y), do: inside_band?(bands, y, 0, tuple_size(bands) - 1)
+
+  defp inside_band?(_bands, _y, lo, hi) when lo > hi, do: false
+
+  defp inside_band?(bands, y, lo, hi) do
+    mid = div(lo + hi, 2)
+    {blo, bhi} = elem(bands, mid)
+
+    cond do
+      y <= blo -> inside_band?(bands, y, lo, mid - 1)
+      y >= bhi -> inside_band?(bands, y, mid + 1, hi)
+      true -> true
+    end
   end
 
   defp swarm_scale(_cfg, [], _w), do: %{ticks: [0, 1], min: 0, max: 1}

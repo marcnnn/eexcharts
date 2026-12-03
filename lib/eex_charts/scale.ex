@@ -14,7 +14,7 @@ defmodule EexCharts.Scale do
   # Hard ceiling on the intervals a forced step may produce. Far above any
   # axis anyone can read; it exists only so a pathological step cannot build
   # a tick list unboundedly.
-  @max_intervals 500
+  @max_intervals EexCharts.Limits.axis_intervals()
 
   # niceScaleDefaultTicks from Scales.js — values with many divisors,
   # indexed by round(max_ticks / 2).
@@ -301,12 +301,19 @@ defmodule EexCharts.Scale do
 
     # A forced step is authoritative: derive the tick count from it so the last
     # tick lands on (or just past) x_max rather than overshooting by ticks-worth.
+    # Either way, no more than @max_intervals: a tiny step or a huge tick
+    # amount would otherwise build a list the axis can never draw.
     {ticks, step} =
-      if is_number(step) and step > 0 do
-        {max(round(range / step), 1), step}
-      else
-        t = max(round(ticks), 1)
-        {t, range / t}
+      cond do
+        is_number(step) and step > 0 and range / step > @max_intervals ->
+          {@max_intervals, range / @max_intervals}
+
+        is_number(step) and step > 0 ->
+          {max(round(range / step), 1), step}
+
+        true ->
+          t = EexCharts.Limits.count(ticks, @max_intervals, 1, 1)
+          {t, range / t}
       end
 
     # Utils.preciseAddition, then 7 significant digits to clear float drift.

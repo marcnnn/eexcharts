@@ -132,7 +132,7 @@ defmodule EexCharts.Charts.LevelMeter do
   """
   def geometry(cfg, params) do
     o = cfg.plot_options.level_meter
-    n = max(trunc(o.segments), 1)
+    n = segments(o)
     {mode, rows, columns, points} = normalize(cfg, params, o.layout)
 
     w = dim(cfg.chart.width, 600)
@@ -589,11 +589,29 @@ defmodule EexCharts.Charts.LevelMeter do
       |> to_string()
   end
 
+  # Each segment stands for a share of the scale, so fewer segments than asked
+  # for would misstate the values: report a count no row can draw instead.
+  defp segments(o) do
+    max = EexCharts.Limits.meter_segments()
+
+    case o.segments do
+      n when is_number(n) and n > max ->
+        raise EexCharts.DataError,
+              "level meter: #{inspect(n)} segments per row, at most #{max} can be drawn"
+
+      n when is_number(n) ->
+        max(trunc(n), 1)
+
+      _ ->
+        5
+    end
+  end
+
   defp x_of(%{x: x}) when not is_nil(x), do: x
   defp x_of(_pt), do: nil
 
   defp point(cfg, o, s, pt, j, row, col) do
-    n = max(trunc(o.segments), 1)
+    n = segments(o)
 
     color =
       s[:color] || Config.color_at(cfg, if(o.distributed, do: s.index, else: 0))
