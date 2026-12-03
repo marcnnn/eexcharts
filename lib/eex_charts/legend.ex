@@ -167,7 +167,6 @@ defmodule EexCharts.Legend do
     marker_w = marker_w(cfg)
     marker_h = marker_h(cfg)
     row_h = max(font, marker_h) + 2 * im.vertical
-    fore = cfg.legend.labels.colors || cfg.chart.fore_color
 
     {x0, y0} =
       case legend.position do
@@ -202,10 +201,7 @@ defmodule EexCharts.Legend do
 
         {items_io, _} =
           Enum.reduce(row, {[], start_x}, fn item, {acc, x} ->
-            color =
-              if cfg.legend.labels.use_series_colors,
-                do: Config.color_at(cfg, item.index),
-                else: fore
+            color = label_color(cfg, item.index)
 
             paint = marker_paint(cfg, marker_color(cfg, item.index))
             shape = EexCharts.Marker.shape_for(cfg.legend.markers.shape, item.index)
@@ -293,7 +289,6 @@ defmodule EexCharts.Legend do
     on_click = opts[:on_click]
     im = cfg.legend.item_margin
     font = cfg.legend.font_size
-    fore = cfg.legend.labels.colors || cfg.chart.fore_color
 
     {_, box_h} = marker_box = html_marker_box(cfg)
     item_h = max(ceil(font * 4 / 3), box_h)
@@ -319,7 +314,7 @@ defmodule EexCharts.Legend do
     items =
       legend.rows
       |> Enum.concat()
-      |> Enum.map(&html_item(&1, cfg, fore, marker_box, im, font, hidden, on_click))
+      |> Enum.map(&html_item(&1, cfg, marker_box, im, font, hidden, on_click))
 
     wrapper_style =
       style(
@@ -357,12 +352,19 @@ defmodule EexCharts.Legend do
     )
   end
 
+  # `legend.labels.colors` is one color or a list with one per legend item,
+  # like ApexCharts' `legend.labels.colors`.
+  defp label_color(cfg, i) do
+    if cfg.legend.labels.use_series_colors,
+      do: Config.color_at(cfg, i),
+      else: Config.color_for(cfg.legend.labels.colors, i) || cfg.chart.fore_color
+  end
+
   # ApexCharts pads its marker box one pixel around the drawn shape.
   defp html_marker_box(cfg), do: {marker_w(cfg) + 2, marker_h(cfg) + 2}
 
-  defp html_item(item, cfg, fore, {box_w, box_h}, im, font, hidden, on_click) do
-    color =
-      if cfg.legend.labels.use_series_colors, do: Config.color_at(cfg, item.index), else: fore
+  defp html_item(item, cfg, {box_w, box_h}, im, font, hidden, on_click) do
+    color = label_color(cfg, item.index)
 
     paint = marker_paint(cfg, marker_color(cfg, item.index))
     hidden? = MapSet.member?(hidden, item.index)

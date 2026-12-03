@@ -19,12 +19,15 @@ defmodule EexCharts.CSS do
       `color-mix()`, `var()`, `calc()`, `min()`, `max()` and `clamp()`;
     * `url()` only as a same-document reference such as `url(#grad-1)`,
       which is how gradients and clip paths are referenced;
-    * balanced quotes.
+    * balanced quotes;
+    * at most 1024 bytes.
 
   Everything a chart accepts as a color (hex, named colors, the CSS color
   functions, daisyUI's `var(--color-primary, …)`) and every ordinary font
   stack passes.
   """
+
+  @max_bytes 1024
 
   @functions ~w(rgb rgba hsl hsla hwb lab lch oklab oklch color color-mix var calc min max clamp)
 
@@ -35,6 +38,10 @@ defmodule EexCharts.CSS do
   @doc "Whether `value` can be written into CSS as a single value."
   def safe_value?(value) when is_number(value), do: true
   def safe_value?(value) when is_atom(value), do: value |> Atom.to_string() |> safe_value?()
+
+  # Longer than any real color or font stack. The checks below are regexes,
+  # so a cap keeps a hostile megabyte-long value from costing real CPU time.
+  def safe_value?(value) when is_binary(value) and byte_size(value) > @max_bytes, do: false
 
   def safe_value?(value) when is_binary(value) do
     rest = Regex.replace(@same_document_url, value, "")

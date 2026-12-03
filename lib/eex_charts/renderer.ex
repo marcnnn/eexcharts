@@ -1568,7 +1568,7 @@ defmodule EexCharts.Renderer do
       "div",
       %{
         id: id,
-        class: ["eexcharts", if(params[:class], do: [" ", esc(params[:class])], else: [])],
+        class: ["eexcharts", if(params[:class], do: [" ", to_string(params[:class])], else: [])],
         "phx-hook": if(params[:hook] == false, do: nil, else: "EexCharts"),
         "phx-update": "replace",
         data_push_hover: params[:push_hover] || nil,
