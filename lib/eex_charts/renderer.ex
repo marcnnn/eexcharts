@@ -1076,12 +1076,13 @@ defmodule EexCharts.Renderer do
       Enum.flat_map(series, fn s ->
         i = s.index
         color = Config.color_at(cfg, i)
+        hi = Stacking.indexed_hi(s)
 
         s.data
         |> Enum.with_index()
         |> point_label_positions(cfg, l, dl, i)
         |> Enum.map(fn
-          {v, j, x, _y} when is_map_key(s, :stack) -> {v, j, x, Stacking.label_y(s, l, j, v, dl)}
+          {v, j, x, _y} when hi != nil -> {v, j, x, Stacking.label_y(hi, l, j, v, dl)}
           point -> point
         end)
         |> Enum.map(fn {v, j, x, y} ->
@@ -1325,7 +1326,12 @@ defmodule EexCharts.Renderer do
   defp row_tooltips(cfg, series, categories, n, anno_tips) do
     if cfg.tooltip.enabled and n > 0 do
       cats = Indexed.new(categories)
-      columns = Enum.map(series, &{&1, Indexed.new(&1.data), EexCharts.Goals.indexed(&1)})
+
+      columns =
+        Enum.map(
+          series,
+          &{&1, Indexed.new(&1.data), EexCharts.Goals.indexed(&1), Stacking.indexed_pct(&1)}
+        )
 
       tips =
         Enum.map(0..(n - 1), fn j ->
@@ -1333,7 +1339,7 @@ defmodule EexCharts.Renderer do
           title = format_tooltip_x(cfg, title)
 
           rows =
-            Enum.map(columns, fn {s, data, goals} ->
+            Enum.map(columns, fn {s, data, goals, pct} ->
               v = Indexed.at(data, j)
 
               cond do
@@ -1351,7 +1357,7 @@ defmodule EexCharts.Renderer do
                     tooltip_row(
                       Config.color_at(cfg, s.index),
                       s.name,
-                      Stacking.tooltip_value(s, j, tooltip_value(cfg, v))
+                      Stacking.tooltip_value(pct, j, tooltip_value(cfg, v))
                     ),
                     goal_rows(cfg, EexCharts.Goals.of(goals, j))
                   ]

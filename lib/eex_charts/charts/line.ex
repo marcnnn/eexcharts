@@ -16,7 +16,7 @@ defmodule EexCharts.Charts.Line do
 
   import EexCharts.SVG
 
-  alias EexCharts.{Config, EndLabels, Layout}
+  alias EexCharts.{Config, EndLabels, Indexed, Layout}
 
   @smooth_factor 0.35
 
@@ -151,8 +151,10 @@ defmodule EexCharts.Charts.Line do
   # `nil` counts as zero, so the line stays continuous); unstacked series
   # plot their raw values.
   defp points_for(%{stack: %{hi: hi}} = s, l) do
+    data = Indexed.new(s.data)
+
     Enum.with_index(hi, fn top, j ->
-      v = Enum.at(s.data, j)
+      v = Indexed.at(data, j)
       {j, if(is_number(v), do: v), {Layout.category_pos(l, j), Layout.y_for(l, top)}}
     end)
   end

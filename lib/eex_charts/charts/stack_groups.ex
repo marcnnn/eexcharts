@@ -27,7 +27,7 @@ defmodule EexCharts.Charts.StackGroups do
   Only charts that are stacked and use groups or `"100%"` take this path.
   """
 
-  alias EexCharts.{Charts, Config, Layout}
+  alias EexCharts.{Charts, Config, Indexed, Layout}
 
   @doc "Whether the grouped-stack layout applies to this bar chart."
   def applies?(cfg, series) do
@@ -53,7 +53,7 @@ defmodule EexCharts.Charts.StackGroups do
       n = series |> Enum.map(&length(&1.data)) |> Enum.max(fn -> 0 end)
 
       sums =
-        for {_k, members} <- groups(series), j <- 0..max(n - 1, 0)//1 do
+        for {_k, members} <- indexed_groups(series), j <- 0..max(n - 1, 0)//1 do
           vals = Enum.map(members, &scaled(cfg, members, &1, j))
 
           {vals |> Enum.filter(&(&1 > 0)) |> Enum.sum(),
@@ -78,8 +78,15 @@ defmodule EexCharts.Charts.StackGroups do
     end
   end
 
+  # `groups/1` with each member's data also kept as an `EexCharts.Indexed`
+  # tuple, so `value/2` reads a point in constant time.
+  defp indexed_groups(series) do
+    for {k, members} <- groups(series),
+        do: {k, Enum.map(members, &Map.put(&1, :indexed_data, Indexed.new(&1.data)))}
+  end
+
   defp value(s, j) do
-    case Enum.at(s.data, j) do
+    case Indexed.at(s.indexed_data, j) do
       v when is_number(v) -> v
       _ -> 0
     end
@@ -88,7 +95,7 @@ defmodule EexCharts.Charts.StackGroups do
   @doc "Bar rectangles in the shape `EexCharts.Charts.Bar.positions/3` returns."
   def positions(cfg, series, %Layout{} = l) do
     bar_cfg = cfg.plot_options.bar
-    groups = groups(series)
+    groups = indexed_groups(series)
     n_groups = max(length(groups), 1)
 
     {slot, size} =
