@@ -140,6 +140,21 @@ defmodule EexCharts.AnnotationsTest do
       refute html =~ ~s(stroke="#010203")
     end
 
+    test "x matches a category by its string form, the first duplicate winning" do
+      annos =
+        for {x, color} <- [{"Jan", "#000001"}, {0, "#000002"}, {2, "#000003"}, {"2", "#000004"}],
+            do: %{x: x, border_color: color}
+
+      html = render(%{base(%{xaxis: annos}) | categories: ["Jan", 2, "Jan", "Apr"]})
+      x1 = fn color -> tag_attrs(html, ~s(stroke="#{color}"))["x1"] end
+
+      # "Jan" is category 0; the integer 0 matches no label and is index 0.
+      assert x1.("#000001") == x1.("#000002")
+      # The integer 2 matches the label "2" (category 1), not index 2.
+      assert x1.("#000003") == x1.("#000004")
+      assert x1.("#000003") > x1.("#000001")
+    end
+
     test "bare number is a category index when categories are empty" do
       html =
         render(%{

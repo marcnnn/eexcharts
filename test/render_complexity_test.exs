@@ -71,6 +71,23 @@ defmodule EexCharts.RenderComplexityTest do
     assert r < @max_ratio, "4x rows cost #{Float.round(r, 1)}x the work"
   end
 
+  test "an x-axis and a point annotation per category" do
+    r =
+      ratio(fn n ->
+        render(:line, [%{name: "a", data: data(n)}],
+          categories: cats(n),
+          options: %{
+            annotations: %{
+              xaxis: Enum.map(cats(n), &%{x: &1}),
+              points: Enum.map(cats(n), &%{x: &1, y: 1, tooltip: "t"})
+            }
+          }
+        )
+      end)
+
+    assert r < @max_ratio, "4x annotations cost #{Float.round(r, 1)}x the work"
+  end
+
   test "numeric x-axis taking x from categories" do
     r =
       ratio(fn n ->
