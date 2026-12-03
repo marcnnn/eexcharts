@@ -49,7 +49,7 @@ defmodule EexCharts.Stacking do
   as zero. `stack_type: "100%"` also applies.
   """
 
-  alias EexCharts.{Layout, SVG}
+  alias EexCharts.{Indexed, Layout, SVG}
 
   @doc "True when the chart stacks line/area series (or is a streamgraph)."
   def enabled?(%{chart: %{type: :streamgraph}}), do: true
@@ -110,7 +110,8 @@ defmodule EexCharts.Stacking do
 
       values =
         Enum.map(series, fn s ->
-          Enum.map(0..(n - 1), fn j -> value(Enum.at(s.data, j), stream?) end)
+          data = Indexed.new(s.data)
+          Enum.map(0..(n - 1), fn j -> value(Indexed.at(data, j), stream?) end)
         end)
 
       pct = if percent?(cfg), do: percentages(values)
@@ -271,18 +272,33 @@ defmodule EexCharts.Stacking do
     row |> Enum.with_index() |> Enum.max_by(&elem(&1, 0), fn -> {0, 0} end) |> elem(1)
   end
 
-  @doc "Data-label anchor y for an annotated series (top of its band)."
-  def label_y(%{stack: %{hi: hi}}, l, j, v, dl) when is_number(v),
-    do: Layout.y_for(l, Enum.at(hi, j)) - 10 + dl.offset_y
+  @doc """
+  Top band edges of an annotated series as an `EexCharts.Indexed` tuple for
+  `label_y/5`, or nil when the series is not stacked.
+  """
+  def indexed_hi(%{stack: %{hi: hi}}), do: Indexed.new(hi)
+  def indexed_hi(_series), do: nil
 
   @doc """
-  Tooltip value for one series at category `j`: under `stack_type: "100%"`
-  the percentage followed by the raw value, otherwise `raw` as formatted.
+  Percentages of an annotated series under `stack_type: "100%"` as an
+  `EexCharts.Indexed` tuple for `tooltip_value/3`, or nil otherwise.
   """
-  def tooltip_value(%{stack: %{pct: pct}}, j, formatted) when is_list(pct) do
-    p = Enum.at(pct, j) * 1.0
+  def indexed_pct(%{stack: %{pct: pct}}) when is_list(pct), do: Indexed.new(pct)
+  def indexed_pct(_series), do: nil
+
+  @doc "Data-label anchor y at category `j` (top of the band), given `indexed_hi/1`."
+  def label_y(hi, l, j, v, dl) when is_number(v),
+    do: Layout.y_for(l, Indexed.at(hi, j)) - 10 + dl.offset_y
+
+  @doc """
+  Tooltip value at category `j`, given `indexed_pct/1`: under
+  `stack_type: "100%"` the percentage followed by the raw value, otherwise
+  `raw` as formatted.
+  """
+  def tooltip_value(pct, j, formatted) when is_tuple(pct) do
+    p = Indexed.at(pct, j) * 1.0
     "#{:erlang.float_to_binary(Float.round(p, 1), decimals: 1)}% (#{formatted})"
   end
 
-  def tooltip_value(_series, _j, formatted), do: formatted
+  def tooltip_value(_pct, _j, formatted), do: formatted
 end

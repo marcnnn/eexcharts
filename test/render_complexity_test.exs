@@ -52,6 +52,19 @@ defmodule EexCharts.RenderComplexityTest do
     end
   end
 
+  test "stacked areas, streamgraphs and grouped 100% stacked bars" do
+    two = fn n -> [%{name: "a", data: data(n)}, %{name: "b", group: "g", data: data(n)}] end
+
+    for {type, chart} <- [
+          area: %{stacked: true, stack_type: "100%"},
+          streamgraph: %{},
+          bar: %{stacked: true, stack_type: "100%"}
+        ] do
+      r = ratio(fn n -> render(type, two.(n), categories: cats(n), options: %{chart: chart}) end)
+      assert r < @max_ratio, "#{type}: 4x points cost #{Float.round(r, 1)}x the work"
+    end
+  end
+
   test "numeric x-axis taking x from categories" do
     r =
       ratio(fn n ->
