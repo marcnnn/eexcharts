@@ -525,23 +525,26 @@ defmodule EexCharts.Charts.RangeBar do
   defp extra_tooltip_line(_point), do: []
 
   @doc """
-  Tooltip rows of series `s` for row `j`: one per point drawn in that row
-  (several on a timeline).
+  Tooltip rows of series `s` as a map from row index to the rows of every
+  point drawn in that row (several on a timeline), in data order. Rows
+  without points are absent.
   """
-  def tooltip_rows(cfg, s, j) do
+  def tooltip_rows(cfg, s) do
     rows = row_index(cfg)
     color = Config.color_at(cfg, s.index)
     goals = EexCharts.Goals.indexed(s)
 
     s.data
     |> Enum.with_index()
-    |> Enum.filter(fn {p, k} -> row_of(rows, p, k) == j end)
-    |> Enum.map(fn {p, k} ->
-      [
-        EexCharts.Renderer.tooltip_row(color, s.name, tooltip_value(cfg, p)),
-        EexCharts.Renderer.goal_rows(cfg, EexCharts.Goals.of(goals, k))
-      ]
-    end)
+    |> Enum.group_by(
+      fn {p, k} -> row_of(rows, p, k) end,
+      fn {p, k} ->
+        [
+          EexCharts.Renderer.tooltip_row(color, s.name, tooltip_value(cfg, p)),
+          EexCharts.Renderer.goal_rows(cfg, EexCharts.Goals.of(goals, k))
+        ]
+      end
+    )
   end
 
   @doc false
