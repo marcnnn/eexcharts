@@ -138,6 +138,55 @@ defmodule EexCharts.CSSTest do
     end
   end
 
+  describe "list values cannot smuggle markup past the gate" do
+    @markup "<script>alert(1)</script>"
+
+    defp svg(params) do
+      params |> EexCharts.Renderer.render() |> EexCharts.SVG.to_iodata() |> IO.iodata_to_binary()
+    end
+
+    test "a list as a point's fill color" do
+      out =
+        svg(%{id: "c", type: :bar, series: [%{data: [%{x: "a", y: 1, fill_color: [@markup]}]}]})
+
+      refute out =~ "<script"
+    end
+
+    test "a list as a palette entry" do
+      out = svg(%{id: "c", type: :bar, series: [[1, 2]], options: %{colors: [[@markup]]}})
+      refute out =~ "<script"
+    end
+
+    test "a list as the chart font family" do
+      out = svg(%{id: "c", series: [[1, 2]], options: %{chart: %{font_family: [@markup]}}})
+      refute out =~ "<script"
+    end
+
+    test "legend.labels.colors is resolved per legend item" do
+      series = [%{name: "a", data: [1, 2]}, %{name: "b", data: [2, 1]}]
+
+      out =
+        svg(%{
+          id: "c",
+          series: series,
+          options: %{legend: %{show: true, labels: %{colors: ["#111111", "<img src=x>"]}}}
+        })
+
+      refute out =~ "<img"
+      assert out =~ ~s(fill="#111111")
+    end
+
+    test "a non-path list attribute is escaped, and the container class only once" do
+      out = svg(%{id: "c", series: [[1, 2]], class: "a&b \"x"})
+      assert out =~ ~s(class="eexcharts a&amp;b &quot;x")
+    end
+  end
+
+  test "values longer than any real color or font stack are rejected" do
+    refute CSS.safe_value?(String.duplicate("a", 1025))
+    assert CSS.safe_value?(String.duplicate("a", 1024))
+  end
+
   test "a malformed hex color shades through color-mix instead of raising" do
     assert EexCharts.Color.shade("#ggg", 0.2) == "color-mix(in oklab, #fff 20%, #ggg)"
     assert EexCharts.Color.parse("#zz") == {55, 61, 63}

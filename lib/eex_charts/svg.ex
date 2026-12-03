@@ -111,7 +111,10 @@ defmodule EexCharts.SVG do
     end
   end
 
-  defp safe_attr?(name, v) when name in @css_attrs and is_binary(v), do: CSS.safe_value?(v)
+  # A CSS attribute takes one value: a string, number or atom that passes the
+  # CSS gate. Anything else (a list of colors meant for several series, say)
+  # is dropped rather than written out as raw iodata.
+  defp safe_attr?(name, v) when name in @css_attrs, do: CSS.safe_value?(v)
   defp safe_attr?(_name, _v), do: true
 
   defp attr_name(k) when is_atom(k),
@@ -139,7 +142,7 @@ defmodule EexCharts.SVG do
   defp attr_value(cmd) when is_tuple(cmd), do: path_io([cmd])
 
   defp attr_value(v) when is_list(v) do
-    if path?(v), do: path_io(v), else: v
+    if path?(v), do: path_io(v), else: v |> IO.iodata_to_binary() |> esc()
   end
 
   # Path data is a (possibly nested) list of command tuples; anything else in

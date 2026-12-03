@@ -665,7 +665,7 @@ defmodule EexCharts.Trellis do
         id: id,
         class: [
           "eexcharts eexcharts-trellis",
-          if(params[:class], do: [" ", esc(params[:class])], else: [])
+          if(params[:class], do: [" ", to_string(params[:class])], else: [])
         ],
         style: "position:relative;#{max_w}#{min_h}"
       },
