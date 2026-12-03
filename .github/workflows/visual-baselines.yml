@@ -46,7 +46,7 @@ jobs:
       # Deliberately NOT setting EEXCHARTS_REQUIRE_BASELINE: this job is the one
       # place where a missing baseline should mean "write it".
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -118,7 +118,7 @@ jobs:
     steps:
       # Credentials stay persisted here on purpose: this is the one job that
       # pushes a branch (via create-pull-request below).
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Clear first so baselines for examples that no longer exist are removed
       # by the PR too, rather than lingering because the artifact just overlays.
