@@ -118,6 +118,8 @@ defmodule EexCharts.Annotations do
     if yaxis == [] and xaxis == [] and points == [] do
       []
     else
+      cfg = with_category_index(cfg)
+
       children =
         group("eexcharts-yaxis-annotations", yaxis, &yaxis_annotation(cfg, l, &1)) ++
           group("eexcharts-xaxis-annotations", xaxis, &xaxis_annotation(cfg, l, &1)) ++
@@ -409,8 +411,11 @@ defmodule EexCharts.Annotations do
   `data-j` from `tooltips/1`.
   """
   def hover_targets(cfg, %Layout{} = l) do
+    tips = tooltip_points(cfg)
+    cfg = if tips == [], do: cfg, else: with_category_index(cfg)
+
     targets =
-      for {anno, k} <- tooltip_points(cfg),
+      for {anno, k} <- tips,
           {:ok, {cx, cy}} <- [point_place(cfg, l, anno)] do
         el("circle", %{
           class: "eexcharts-annotation-hover",
@@ -739,6 +744,17 @@ defmodule EexCharts.Annotations do
       match?({:ok, _}, Date.from_iso8601(s))
   end
 
+  # Category label -> index (first occurrence wins), built once per render
+  # so resolving an annotation is a map lookup rather than a list scan.
+  defp with_category_index(cfg) do
+    index =
+      (cfg.xaxis.categories || [])
+      |> Enum.with_index()
+      |> Enum.reduce(%{}, fn {c, i}, acc -> Map.put_new(acc, to_string(c), i) end)
+
+    Map.put(cfg, :category_index, index)
+  end
+
   defp resolve_index(cfg, x) do
     cats = cfg.xaxis.categories
 
@@ -747,11 +763,9 @@ defmodule EexCharts.Annotations do
         if is_number(x), do: x, else: nil
 
       true ->
-        s = to_string(x)
-
-        case Enum.find_index(cats, fn c -> to_string(c) == s end) do
-          nil -> if is_integer(x), do: x, else: nil
-          i -> i
+        case Map.fetch(cfg.category_index, to_string(x)) do
+          :error -> if is_integer(x), do: x, else: nil
+          {:ok, i} -> i
         end
     end
   end
