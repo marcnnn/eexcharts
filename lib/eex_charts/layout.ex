@@ -464,7 +464,7 @@ defmodule EexCharts.Layout do
   """
   def grouped_slot(cfg, grid_x, grid_w, n, series_len) do
     if cfg.chart.type == :box_plot and series_len > 0 do
-      ratio = column_width_ratio(cfg) / series_len
+      ratio = (cfg |> column_width_ratio() |> max(0.0) |> min(1.0)) / series_len
       slot = grid_w / (n + ratio)
       {grid_x + slot * ratio, slot}
     else

@@ -52,9 +52,16 @@ defmodule EexCharts.Color do
   properties and render `var(…)` as black — ignoring the fallback — so
   static output must resolve these before the rasterizer sees them.
   """
-  def resolve_vars(value) when is_binary(value) do
+  def resolve_vars(value) when is_binary(value),
+    do: resolve_vars(value, EexCharts.Limits.var_depth())
+
+  # Each pass resolves the innermost level; past the depth limit the value
+  # is returned as it stands rather than re-scanned once per level.
+  defp resolve_vars(value, 0), do: value
+
+  defp resolve_vars(value, passes) do
     resolved = Regex.replace(~r/var\(\s*--[\w-]+\s*,\s*([^()]*[^()\s])\s*\)/, value, "\\1")
-    if resolved == value, do: value, else: resolve_vars(resolved)
+    if resolved == value, do: value, else: resolve_vars(resolved, passes - 1)
   end
 
   @doc """

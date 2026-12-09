@@ -131,13 +131,19 @@ defmodule EexCharts.Charts.Heatmap.XLayout do
     %{type: type, ticks: ticks, nice_min: lo, nice_max: hi}
   end
 
+  # A forced step or tick amount gives at most `Limits.axis_intervals/0`
+  # intervals, like the value axes.
   defp tick_step(cfg, span, grid_w) do
+    limit = EexCharts.Limits.axis_intervals()
+
     cond do
       is_number(cfg.xaxis.step_size) and cfg.xaxis.step_size > 0 ->
-        cfg.xaxis.step_size
+        if span / cfg.xaxis.step_size > limit,
+          do: nice_step(span / limit),
+          else: cfg.xaxis.step_size
 
       is_number(cfg.xaxis.tick_amount) and cfg.xaxis.tick_amount > 0 ->
-        nice_step(span / cfg.xaxis.tick_amount)
+        nice_step(span / min(cfg.xaxis.tick_amount, limit))
 
       true ->
         nice_step(span / max(grid_w / 80, 1))

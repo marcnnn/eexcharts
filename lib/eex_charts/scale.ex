@@ -169,7 +169,13 @@ defmodule EexCharts.Scale do
           # The precision terms are absolute, so a range below ~1e-11
           # rounds to zero ticks; one interval is the least that draws.
           tiks = max(ceil((range2 - @js_precision) / (step + @js_precision)), 1)
-          tiks = if tiks > 16 and length(prime_factors(tiks)) < 2, do: tiks + 1, else: tiks
+          # Past @max_intervals the step is clamped below anyway, so the
+          # (slow, for a large prime) factorisation is skipped.
+          tiks =
+            if tiks > 16 and tiks <= @max_intervals and length(prime_factors(tiks)) < 2,
+              do: tiks + 1,
+              else: tiks
+
           {min2, max2, range2 / tiks, tiks}
       end
 

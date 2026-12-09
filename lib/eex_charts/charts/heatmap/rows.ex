@@ -106,7 +106,9 @@ defmodule EexCharts.Charts.Heatmap.Rows do
     ids =
       groups
       |> Enum.with_index()
-      |> Enum.flat_map(fn {g, k} -> List.duplicate(k, Map.get(g, :rows, 0)) end)
+      |> Enum.flat_map(fn {g, k} ->
+        List.duplicate(k, EexCharts.Limits.count(Map.get(g, :rows), n, 0))
+      end)
 
     Enum.take(ids ++ List.duplicate(nil, n), n)
   end

@@ -29,6 +29,14 @@ defmodule EexCharts.DataNoticeTest do
 
   defp notice?(out), do: out =~ "eexcharts-notice"
 
+  # A single path `n` levels deep.
+  defp chain(n) do
+    Enum.reduce(n..1//-1, nil, fn
+      i, nil -> %{x: "n#{i}", y: 1}
+      i, child -> %{x: "n#{i}", children: [child]}
+    end)
+  end
+
   defp notice(params) do
     {out, log} = with_log(fn -> bounded(params) end)
     assert notice?(out), "expected a notice, got a chart"
@@ -140,6 +148,55 @@ defmodule EexCharts.DataNoticeTest do
         options: %{plot_options: %{unit: %{layout: :beeswarm}}}
       })
     end
+
+    test "values or options at the float limit" do
+      notice(%{
+        id: "c",
+        type: :scatter,
+        series: [%{name: "a", data: [[0, 1], [100, 5]]}],
+        options: %{xaxis: %{max: -1.0e308, range: 1.0e308}}
+      })
+
+      out =
+        notice(%{
+          id: "c",
+          type: :box_plot,
+          series: [%{name: "a", data: [%{x: "a", y: [1.0e100, -1.0e100, 0, 5]}]}],
+          options: %{plot_options: %{box_plot: %{whisker: 1.0e300}}}
+        })
+
+      assert out =~ "out of the drawable range"
+    end
+
+    test "a histogram bin width that gives too many or collapsed bins" do
+      for {w, msg} <- [{1.0e-6, "more than"}, {1.0e-300, "bin"}] do
+        out =
+          notice(%{
+            id: "c",
+            type: :histogram,
+            series: [%{name: "a", data: [1, 2, 3]}],
+            options: %{plot_options: %{histogram: %{bin_width: w}}}
+          })
+
+        assert out =~ msg
+      end
+    end
+
+    test "a hierarchy nested deeper than can be drawn" do
+      for type <- [:sunburst, :treemap] do
+        out = notice(%{id: "c", type: type, series: [%{name: "s", data: [chain(3000)]}]})
+        assert out =~ "nested more than"
+      end
+    end
+
+    test "a hierarchy at the depth limit still draws" do
+      depth = EexCharts.Limits.hierarchy_depth()
+
+      for type <- [:sunburst, :treemap] do
+        out = bounded(%{id: "c", type: type, series: [%{name: "s", data: [chain(depth)]}]})
+        refute notice?(out)
+      end
+    end
   end
 
   describe "beeswarm layout" do
@@ -192,6 +249,44 @@ defmodule EexCharts.DataNoticeTest do
       end
     end
 
+    test "a forced x step or tick amount on a numeric heatmap x-axis" do
+      for xaxis <- [%{step_size: 1.0e-6}, %{tick_amount: 1.0e9}] do
+        out =
+          bounded(%{
+            id: "c",
+            type: :heatmap,
+            series: [%{name: "a", data: [%{x: 1, y: 2}, %{x: 100, y: 3}]}],
+            options: %{xaxis: Map.put(xaxis, :type, :numeric)}
+          })
+
+        refute notice?(out)
+      end
+    end
+
+    test "heatmap row groups larger than the row count" do
+      out =
+        bounded(%{
+          id: "c",
+          type: :heatmap,
+          series: [%{name: "a", data: [1, 2]}],
+          options: %{plot_options: %{heatmap: %{row_groups: [%{name: "g", rows: 10_000_000}]}}}
+        })
+
+      assert out =~ ">g<"
+    end
+
+    test "a forced y step over a huge range" do
+      x = 9_007_199_254_000_001
+      series = for i <- 1..8, do: %{name: "s#{i}", data: [0, x]}
+      yaxis = for _ <- 1..8, do: %{step_size: 1}
+
+      {us, out} =
+        :timer.tc(fn -> bounded(%{id: "c", series: series, options: %{yaxis: yaxis}}) end)
+
+      refute notice?(out)
+      assert us < 1_000_000
+    end
+
     test "y-axis decimals_in_float" do
       out =
         bounded(%{
@@ -216,6 +311,36 @@ defmodule EexCharts.DataNoticeTest do
       end
 
       bounded(%{id: "c", type: :bar, series: [[1, 2]], hidden_series: [0]})
+    end
+
+    test "a negative box-plot column width" do
+      bounded(%{
+        id: "c",
+        type: :box_plot,
+        series: [%{name: "a", data: [%{x: "a", y: [1, 2, 3, 4, 5]}]}],
+        options: %{plot_options: %{bar: %{column_width: -100}}}
+      })
+    end
+
+    test "a violin bandwidth or cut at the float limits" do
+      for violin <- [%{bandwidth: 1.0e-300}, %{cut: 1.0e300}] do
+        out =
+          bounded(%{
+            id: "c",
+            type: :violin,
+            series: [%{name: "a", data: [%{x: "a", y: [1, 2, 3]}]}],
+            options: %{plot_options: %{violin: violin}}
+          })
+
+        refute notice?(out)
+      end
+    end
+
+    test "deeply nested var() fallbacks resolve in bounded time" do
+      nested = String.duplicate("var(--a,", 8000) <> "red" <> String.duplicate(")", 8000)
+      {us, _} = :timer.tc(fn -> EexCharts.Color.resolve_vars(nested) end)
+      assert us < 1_000_000
+      assert EexCharts.Color.resolve_vars("var(--a, var(--b, #fff))") == "#fff"
     end
 
     test "a PDF opacity past the float range" do

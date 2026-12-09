@@ -58,7 +58,7 @@ defmodule EexCharts.Stats do
 
   import Bitwise
 
-  @max_bins 1000
+  @max_bins EexCharts.Limits.histogram_bins()
 
   # ── Basics ────────────────────────────────────────────────────────────────
 
@@ -192,8 +192,21 @@ defmodule EexCharts.Stats do
     # The last bin is closed, so a maximum sitting exactly on an edge is
     # counted; but a maximum past the last edge (float error) needs a bin.
     k = if start + k * w < hi, do: k + 1, else: k
-    k = min(k, @max_bins)
-    Enum.map(0..k, &tidy(start + &1 * w))
+
+    if k > @max_bins do
+      raise EexCharts.DataError,
+            "bin_width #{w} gives more than #{@max_bins} bins for this data"
+    end
+
+    edges = Enum.map(0..k, &tidy(start + &1 * w))
+
+    # A width far below the values' precision rounds neighbouring edges
+    # together; such bins could not count anything correctly.
+    if edges |> Enum.chunk_every(2, 1, :discard) |> Enum.any?(fn [a, b] -> b <= a end) do
+      raise EexCharts.DataError, "bin_width #{w} is too small for values of this size"
+    end
+
+    edges
   end
 
   defp bin_count(_xs, _first, _last, k) when is_integer(k) and k > 0, do: min(k, @max_bins)
@@ -363,8 +376,14 @@ defmodule EexCharts.Stats do
       Enum.map(xs, fn x ->
         norm *
           Enum.reduce(obs, 0.0, fn xi, acc ->
-            u = (x - xi) / h
-            acc + :math.exp(-0.5 * u * u)
+            # Past 40 bandwidths the term is exp(-800), which is 0.0 in a
+            # float; skipping it also avoids overflowing `u * u`.
+            if abs(x - xi) > 40 * h do
+              acc
+            else
+              u = (x - xi) / h
+              acc + :math.exp(-0.5 * u * u)
+            end
           end)
       end)
     end
@@ -385,7 +404,14 @@ defmodule EexCharts.Stats do
 
       xs ->
         h = bandwidth(xs, Keyword.get(opts, :bandwidth, :silverman))
-        cut = Keyword.get(opts, :cut, 2)
+        # The density is zero a few bandwidths out; a larger cut only
+        # stretches the axis, and an absurd one overflows it.
+        cut =
+          case Keyword.get(opts, :cut, 2) do
+            c when is_number(c) -> c |> max(-100) |> min(100)
+            _ -> 2
+          end
+
         k = max(Keyword.get(opts, :points, 64), 2)
         grid = linspace(hd(xs) - cut * h, List.last(xs) + cut * h, k - 1)
         %{bandwidth: h, points: Enum.zip(grid, kde(xs, grid, h))}

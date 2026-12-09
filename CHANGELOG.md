@@ -13,7 +13,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`EexCharts.DataError`, `EexCharts.Notice`): an x value that is not a date
   on a datetime axis (it used to be drawn at 1970 or raise), a beeswarm too
   crowded for the plot height (it used to overflow the plot), a waffle or
-  level meter with more cells than can be drawn.
+  level meter with more cells than can be drawn, a sunburst or nested
+  treemap more than 32 levels deep, a histogram `bin_width` that gives more
+  than 1000 bins or is below the values' precision, and values or options
+  so close to the float limit that the layout overflows (these used to
+  raise `ArithmeticError`).
 - `EexCharts.PDF`: charts drawn as PDF operators, for
   [PrawnEx](https://hex.pm/packages/prawn_ex). `ops/4` returns the drawing
   operations as plain tuples and needs no dependency; `to_pdf/4` writes a
@@ -115,8 +119,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   series, or on a PDF opacity past the float range.
 - Counts that only set a resolution are clamped (`EexCharts.Limits`), so an
   absurd value cannot run a render out of memory: forced x-axis
-  `step_size` / `tick_amount`, violin `points`, gauge ticks and y-axis
-  `decimals_in_float`.
+  `step_size` / `tick_amount` (heatmap x-axes included), violin `points`,
+  gauge ticks and y-axis `decimals_in_float`. Heatmap `row_groups` larger
+  than the row count, a negative box-plot `column_width`, and a violin
+  `bandwidth` or `cut` at the float limits no longer raise or exhaust memory.
+- A forced y `step_size` over a huge range no longer factorises a huge tick
+  count, and static output resolves at most 16 nested `var()` fallbacks, so
+  neither can stall a render.
 - daisy theme: annotation label pills and point markers follow the daisyUI
   surface, so their text stays readable on dark daisyUI themes. Waterfall
   kind, connector and on-bar label colours follow the theme too.

@@ -34,13 +34,20 @@ defmodule EexCharts.Renderer do
   `:labels`, `:width`, `:height`, `:options`, `:on_click`, `:push_hover`,
   `:on_legend_click`, `:hidden_series`, `:class`.
 
-  Data that cannot be drawn correctly (see `EexCharts.DataError`) renders a
-  notice with the reason in place of the chart.
+  Data that cannot be drawn correctly (see `EexCharts.DataError`), or values
+  so large that the layout overflows, renders a notice with the reason in
+  place of the chart.
   """
   def render(params) do
     do_render(params)
   rescue
-    e in EexCharts.DataError -> EexCharts.Notice.render(params, e.message)
+    e in EexCharts.DataError ->
+      EexCharts.Notice.render(params, e.message)
+
+    # Values or options near the float limits (1.0e308) overflow somewhere
+    # in the layout; there is nothing correct left to draw.
+    ArithmeticError ->
+      EexCharts.Notice.render(params, "Chart values or options are out of the drawable range")
   end
 
   defp do_render(%{options: %{trellis: %{}}} = params), do: EexCharts.Trellis.render(params)
