@@ -20,6 +20,11 @@ defmodule EexCharts.Hierarchy do
 
   Every node is `%{label, value, children, index}` where `index` is its
   position among its siblings.
+
+  Data nested deeper than `EexCharts.Limits.hierarchy_depth/0` raises an
+  `EexCharts.DataError`: every node carries its full path, so the output
+  grows with the square of the depth, and the rings or groups past a few
+  dozen levels are too thin to read.
   """
 
   import EexCharts.SVG
@@ -32,17 +37,24 @@ defmodule EexCharts.Hierarchy do
   """
   def nodes(data, leaf_value, labels \\ [])
 
-  def nodes(data, leaf_value, labels) when is_list(data) do
+  def nodes(data, leaf_value, labels), do: nodes(data, leaf_value, labels, 1)
+
+  defp nodes(data, leaf_value, labels, level) when is_list(data) do
+    if level > EexCharts.Limits.hierarchy_depth() and data != [] do
+      raise EexCharts.DataError,
+            "Data is nested more than #{EexCharts.Limits.hierarchy_depth()} levels deep"
+    end
+
     data
     |> Enum.with_index()
-    |> Enum.map(fn {pt, j} -> node(pt, j, leaf_value, labels) end)
+    |> Enum.map(fn {pt, j} -> node(pt, j, leaf_value, labels, level) end)
   end
 
-  def nodes(_data, _leaf_value, _labels), do: []
+  defp nodes(_data, _leaf_value, _labels, _level), do: []
 
-  defp node(pt, j, leaf_value, labels) do
+  defp node(pt, j, leaf_value, labels, level) do
     {label, raw} = label_value(pt, j, labels)
-    children = nodes(children_of(pt), leaf_value, [])
+    children = nodes(children_of(pt), leaf_value, [], level + 1)
 
     value =
       case children do

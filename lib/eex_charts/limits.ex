@@ -28,6 +28,15 @@ defmodule EexCharts.Limits do
   @doc "Points of a beeswarm, over all visible series."
   def swarm_points, do: 5000
 
+  @doc "Levels of a hierarchy (sunburst rings, nested treemap groups)."
+  def hierarchy_depth, do: 32
+
+  @doc "Bins of a histogram."
+  def histogram_bins, do: 1000
+
+  @doc "Nested `var()` fallbacks resolved for static output."
+  def var_depth, do: 16
+
   @doc "Decimal places a formatter is asked for."
   def decimals, do: 20
 
